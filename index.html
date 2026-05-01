@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Football Payment Done</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body {
+  font-family: Arial;
+  padding: 20px;
+  background: #f4f4f4;
+}
+h1 { text-align:center; }
+
+input, select, button {
+  padding: 8px;
+  margin: 5px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  margin-top: 20px;
+}
+
+th, td {
+  border: 1px solid #ddd;
+  padding: 10px;
+  text-align: center;
+}
+
+th {
+  background: #333;
+  color: white;
+}
+
+.unpaid {
+  animation: flash 1s infinite;
+}
+
+@keyframes flash {
+  0% { background:#ffb3b3; }
+  50% { background:#ff3333; }
+  100% { background:#ffb3b3; }
+}
+
+.controls {
+  margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Football Payment Done</h1>
+
+<input id="name" placeholder="Player Name">
+<select id="status">
+  <option>Paid</option>
+  <option>Not Paid</option>
+</select>
+<input id="amount" type="number" placeholder="Amount">
+<button onclick="addPlayer()">Add</button>
+
+<div class="controls">
+  <button onclick="setFilter('All')">All</button>
+  <button onclick="setFilter('Paid')">Paid</button>
+  <button onclick="setFilter('Not Paid')">Unpaid</button>
+</div>
+
+<h3 id="totals"></h3>
+
+<button onclick="exportExcel()">Export Excel</button>
+<button onclick="exportPDF()">Export PDF</button>
+
+<table>
+<thead>
+<tr>
+  <th>Name</th>
+  <th>Status</th>
+  <th>Amount</th>
+  <th>Action</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+
+<script>
+let data = JSON.parse(localStorage.getItem("players") || "[]");
+let filter = "All";
+
+function save() {
+  localStorage.setItem("players", JSON.stringify(data));
+}
+
+function render() {
+  const tbody = document.getElementById("tbody");
+  tbody.innerHTML = "";
+
+  let filtered = data.filter(p =>
+    filter === "All" ? true : p.status === filter
+  );
+
+  // ✅ Auto sort: Not Paid first
+  filtered.sort((a, b) => {
+    if (a.status === b.status) return 0;
+    return a.status === "Not Paid" ? -1 : 1;
+  });
+
+  let totalPaid = 0;
+  let totalPending = 0;
+
+  filtered.forEach((p) => {
+    if (p.status === "Paid") totalPaid += Number(p.amount);
+    else totalPending += Number(p.amount);
+
+    const row = document.createElement("tr");
+
+    if (p.status === "Not Paid") row.classList.add("unpaid");
+
+    row.innerHTML = `
+      <td contenteditable onblur="edit(${p.id}, 'name', this.innerText)">${p.name}</td>
+      <td contenteditable onblur="edit(${p.id}, 'status', this.innerText)">${p.status}</td>
+      <td contenteditable onblur="edit(${p.id}, 'amount', this.innerText)">${p.amount}</td>
+      <td><button onclick="del(${p.id})">Delete</button></td>
+    `;
+    tbody.appendChild(row);
+  });
+
+  document.getElementById("totals").innerText =
+    "Paid: $" + totalPaid + " | Pending: $" + totalPending;
+}
+
+function addPlayer() {
+  let name = document.getElementById("name").value;
+  let status = document.getElementById("status").value;
+  let amount = document.getElementById("amount").value;
+
+  if (!name || !amount) return alert("Fill all fields");
+
+  data.push({
+    id: Date.now(),
+    name,
+    status,
+    amount
+  });
+
+  save();
+  render();
+
+  document.getElementById("name").value = "";
+  document.getElementById("amount").value = "";
+}
+
+function edit(id, field, value) {
+  const player = data.find(p => p.id === id);
+  if (!player) return;
+
+  if (field === "amount") value = Number(value) || 0;
+
+  player[field] = value;
+  save();
+  render();
+}
+
+function del(id) {
+  data = data.filter(p => p.id !== id);
+  save();
+  render();
+}
+
+function setFilter(f) {
+  filter = f;
+  render();
+}
+
+function exportExcel() {
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Players");
+  XLSX.writeFile(wb, "football_payments.xlsx");
+}
+
+async function exportPDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  doc.text("Football Payment Done", 20, 20);
+
+  let y = 30;
+  data.forEach(p => {
+    doc.text(`${p.name} | ${p.status} | $${p.amount}`, 20, y);
+    y += 10;
+  });
+
+  doc.save("football_payments.pdf");
+}
+
+render();
+</script>
+
+</body>
+</html>
